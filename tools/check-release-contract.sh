@@ -34,11 +34,20 @@ grep -Fq "| $version | $protocol |" "$root/COMPATIBILITY.md" || {
   exit 1
 }
 
-if rg -n --hidden --glob '!.git/**' --glob '!tools/check-release-contract.sh' \
-  '(BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|ANTHROPIC_AUTH_TOKEN=|OPENAI_API_KEY=)' "$root"; then
-  echo "Potential secret found in repository" >&2
-  exit 1
-fi
+secret_pattern='(BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|ANTHROPIC_AUTH_TOKEN=|OPENAI_API_KEY=)'
+scan_status=0
+git -C "$root" grep --untracked -lIE -e "$secret_pattern" -- . ':(exclude)tools/check-release-contract.sh' || scan_status=$?
+case "$scan_status" in
+  0)
+    echo "Potential secret found in repository" >&2
+    exit 1
+    ;;
+  1) ;;
+  *)
+    echo "Secret scan could not run (git grep exit $scan_status)" >&2
+    exit 1
+    ;;
+esac
 
 python3 "$root/tools/check-comments.py"
 
